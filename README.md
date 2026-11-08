@@ -6,9 +6,11 @@
 
 ## 安装
 
-- Greasy Fork：<https://greasyfork.org/zh-CN/scripts/>（待发布）
-- 直装（需要先装 Tampermonkey 或 Violentmonkey）：
-  <https://raw.githubusercontent.com/cyhkbl/icourse163-score-visible/main/icourse163-score.user.js>
+先装 Tampermonkey 或 Violentmonkey，然后点这个链接，在弹出的安装页点「安装」：
+
+<https://raw.githubusercontent.com/cyhkbl/icourse163-score-visible/main/icourse163-score.user.js>
+
+Tampermonkey 会自动检查更新，脚本 @version 升级后自动提示。
 
 ## 它做什么
 
