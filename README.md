@@ -96,7 +96,7 @@ POST /web/j/courseBean.getLastLearnedMocTermDto.rpc
 
 ## 兼容性
 
-Chrome / Edge + Tampermonkey 5.x 可用；Firefox + Tampermonkey 理论可用，未实测。
+Chrome / Edge + Tampermonkey 5.x 可用。1.1.0 已在 Edge 159 + 篡改猴 5.4.1 的浙大班 SPOC 实际页面验证；Firefox + Tampermonkey 理论可用，未实测。
 
 ## 测试
 
