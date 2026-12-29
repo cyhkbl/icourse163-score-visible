@@ -1,6 +1,6 @@
 {
   "name": "icourse163-score-visible",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Userscript that reveals locked or not-yet-rendered icourse163 quiz scores",
   "scripts": {

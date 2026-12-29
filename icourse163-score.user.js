@@ -2,7 +2,7 @@
 // @name         中国大学MOOC · 显示被锁住的测验分数
 // @name:en      icourse163 · Show Hidden Quiz Scores
 // @namespace    https://github.com/cyhkbl/icourse163-score-visible
-// @version      1.2.0
+// @version      1.2.1
 // @description  显示中国大学MOOC被认证服务或公布时间挡住的分数：新版测验、新版考试、旧版提交记录，以及浙大班 SPOC 的隐藏测验成绩
 // @description:en Reveal icourse163 scores hidden behind its certification paywall or pre-release rendering gate
 // @author       cyhkbl
@@ -167,7 +167,7 @@
     return tip + '。当前显示的是接口真实返回值，最终以课程团队公布为准。';
   }
 
-  function paintExamScore(host, view, append) {
+  function paintExamScore(host, view, append, anchor) {
     if (!host) return;
     var text = '成绩 ' + num(view.score) + ' / ' + num(view.total);
     var tip = legacyExamTip(view);
@@ -181,8 +181,13 @@
     // 新版考试标题本身可能含数字，追加到标题旁时不套用这个判断。
     if (!append && /\d/.test(host.textContent || '')) return;
     var badge = makeScore(view.score, view.total, { text: text, tip: tip, marginLeft: !!append });
-    if (append) host.appendChild(badge);
-    else host.replaceChildren(badge);
+    if (append) {
+      // 标题节点自身带 max-width + ellipsis 裁剪，徽标要挂在标题外侧的父容器。
+      if (anchor && anchor.parentElement === host) host.insertBefore(badge, anchor.nextSibling);
+      else host.appendChild(badge);
+    } else {
+      host.replaceChildren(badge);
+    }
   }
 
   function paintLegacyExamScore(card, view) {
@@ -271,8 +276,8 @@
       var view = legacyExamScore(exam, card);
       if (!view) continue;
       var title = findNewExamTitle(card, exam);
-      if (!title) continue;
-      paintExamScore(title, view, true);
+      if (!title || !title.parentElement) continue;
+      paintExamScore(title.parentElement, view, true, title);
     }
   }
 

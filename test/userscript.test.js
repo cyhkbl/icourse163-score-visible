@@ -308,18 +308,19 @@ test('sniffs the new exam-list XHR and puts scores beside each exam title, even 
   xhr.send('termId=' + NEW_EXAM_TERM_ID);
 
   const first = await waitFor(() =>
-    dom.window.document.querySelector('#j-new-exam-card [id="201"] .fBcjZ .dsh-real-score')
+    dom.window.document.querySelector('#j-new-exam-card [id="201"] .fBcjZ + .dsh-real-score')
   );
   assert.equal(first.textContent, '成绩 91.25 / 100');
   assert.match(first.title, /接口/);
   assert.match(first.title, /正式公布/);
   assert.equal(
     dom.window.document.querySelector('#j-new-exam-card [id="201"] .fBcjZ').textContent,
-    '模拟电子技术基础期末考试成绩 91.25 / 100'
+    '模拟电子技术基础期末考试'
   );
+  assert.equal(first.previousElementSibling.className, 'fBcjZ');
 
   const second = await waitFor(() =>
-    dom.window.document.querySelector('#j-new-exam-card [id="202"] .fBcjZ .dsh-real-score')
+    dom.window.document.querySelector('#j-new-exam-card [id="202"] .fBcjZ + .dsh-real-score')
   );
   assert.equal(second.textContent, '成绩 43.50 / 50');
 

@@ -112,7 +112,7 @@ POST /web/j/courseBean.getNewExamList.rpc
 }
 ```
 
-脚本同样在 `document-start` 只读观测页面自己发出的 XHR，不额外发请求。拿到数组后按 `termId` 缓存，用 `chapterId` 找到 `#j-new-exam-card` 内对应的考试卡片，再按接口返回的考试名称定位标题节点，把 `成绩 userScore+bonusScore / totalScore` 追加到标题旁。考试标题本身含数字也不会误判为已有成绩；没有 `userScore` 的考试不显示。
+脚本同样在 `document-start` 只读观测页面自己发出的 XHR，不额外发请求。拿到数组后按 `termId` 缓存，用 `chapterId` 找到 `#j-new-exam-card` 内对应的考试卡片，再按接口返回的考试名称定位标题节点，把 `成绩 userScore+bonusScore / totalScore` 插到标题节点外侧的同一个 flex 容器里（标题自身有 `max-width`、`overflow: hidden` 和省略号裁剪，不能塞进标题内部）。考试标题本身含数字也不会误判为已有成绩；没有 `userScore` 的考试不显示。
 
 ## 已知限制
 
@@ -124,7 +124,7 @@ POST /web/j/courseBean.getNewExamList.rpc
 
 ## 兼容性
 
-Chrome / Edge + Tampermonkey 5.x 可用。1.2.0 已在 Edge 159 + 篡改猴 5.4.1 的浙大班 SPOC 旧版考试页和普通 MOOC 新版考试页实测；Firefox + Tampermonkey 理论可用，未实测。
+Chrome / Edge + Tampermonkey 5.x 可用。1.2.1 已在 Edge 159 + 篡改猴 5.4.1 的浙大班 SPOC 旧版考试页和普通 MOOC 新版考试页实测；Firefox + Tampermonkey 理论可用，未实测。
 
 ## 测试
 
