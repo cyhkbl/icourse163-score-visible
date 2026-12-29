@@ -12,6 +12,10 @@ const TERM_ID = '1488310507';
 const COURSE_URL =
   'https://www.icourse163.org/spoc/learn/ZJU-1206351805?tid=' + TERM_ID + '#/learn/examlist';
 const LEGACY_API = '/web/j/courseBean.getLastLearnedMocTermDto.rpc';
+const NEW_EXAM_API = '/web/j/courseBean.getNewExamList.rpc';
+const NEW_EXAM_TERM_ID = '1488189468';
+const NEW_EXAM_URL =
+  'https://www.icourse163.org/learn/ZJU-1206460831?tid=' + NEW_EXAM_TERM_ID + '#/learn/examlist';
 
 function legacyDom(exams, extraHeaders = '') {
   const cards = exams
@@ -31,6 +35,32 @@ function legacyDom(exams, extraHeaders = '') {
     runScripts: 'outside-only',
     pretendToBeVisual: true
   });
+}
+
+function newExamDom(exams) {
+  const cards = exams
+    .map((exam) => {
+      return `
+        <div class="fIbzU" id="${exam.chapterId}">
+          <div class="_3Qk6i">
+            <div class="_11abr">
+              <div class="fBcjZ">${exam.name}</div>
+              <div class="SoBJH">提交截止时间： 2027-01-15 00:00</div>
+            </div>
+            <div class="EDY7U"><span class="r77A_">评分阶段</span></div>
+          </div>
+          <div class="_3bx3S"><div class="hxSoQ"><div class="_1JB_J">总分：</div><div class="_3a4YB"><p>${exam.totalScore} 分</p></div></div></div>
+        </div>`;
+    })
+    .join('');
+  return new JSDOM(
+    `<!doctype html><html><body>
+      <div class="u-learn-exam-list-page">
+        <div id="j-new-exam-card"><div class="N1JUD"><div class="ScjZA">新版考试</div>${cards}</div></div>
+      </div>
+    </body></html>`,
+    { url: NEW_EXAM_URL, runScripts: 'outside-only', pretendToBeVisual: true }
+  );
 }
 
 function installImmediateXHR(dom, response, options = {}) {
@@ -230,6 +260,75 @@ test('keeps a numeric score already rendered by the site instead of adding a dup
   const host = dom.window.document.querySelector('#\\31 01 .j-validScore');
   assert.equal(host.textContent, '成绩：18.00分。');
   assert.equal(host.querySelector('.dsh-real-score'), null);
+  dom.window.close();
+});
+
+test('sniffs the new exam-list XHR and puts scores beside each exam title, even when a title contains digits', async () => {
+  const exams = [
+    {
+      id: 9000000010,
+      chapterId: 201,
+      termId: Number(NEW_EXAM_TERM_ID),
+      name: '模拟电子技术基础期末考试',
+      totalScore: 100,
+      userScore: 91.25,
+      bonusScore: 0,
+      scoreReleaseTime: 1799978418476,
+      scorePubStatus: 0
+    },
+    {
+      id: 9000000011,
+      chapterId: 202,
+      termId: Number(NEW_EXAM_TERM_ID),
+      name: '2026期末补考',
+      totalScore: 50,
+      userScore: 42,
+      bonusScore: 1.5,
+      scoreReleaseTime: 1799978418476,
+      scorePubStatus: 0
+    },
+    {
+      id: 9000000012,
+      chapterId: 203,
+      termId: Number(NEW_EXAM_TERM_ID),
+      name: '尚未出分的考试',
+      totalScore: 100,
+      userScore: null,
+      bonusScore: null,
+      scoreReleaseTime: 1799978418476,
+      scorePubStatus: 0
+    }
+  ];
+  const dom = newExamDom(exams);
+  const XHR = installImmediateXHR(dom, { code: 0, result: exams });
+  dom.window.eval(USERSCRIPT);
+
+  const xhr = new XHR();
+  xhr.open('POST', NEW_EXAM_API + '?csrfKey=test-token');
+  xhr.send('termId=' + NEW_EXAM_TERM_ID);
+
+  const first = await waitFor(() =>
+    dom.window.document.querySelector('#j-new-exam-card [id="201"] .fBcjZ .dsh-real-score')
+  );
+  assert.equal(first.textContent, '成绩 91.25 / 100');
+  assert.match(first.title, /接口/);
+  assert.match(first.title, /正式公布/);
+  assert.equal(
+    dom.window.document.querySelector('#j-new-exam-card [id="201"] .fBcjZ').textContent,
+    '模拟电子技术基础期末考试成绩 91.25 / 100'
+  );
+
+  const second = await waitFor(() =>
+    dom.window.document.querySelector('#j-new-exam-card [id="202"] .fBcjZ .dsh-real-score')
+  );
+  assert.equal(second.textContent, '成绩 43.50 / 50');
+
+  assert.equal(
+    dom.window.document.querySelector('#j-new-exam-card [id="203"] .dsh-real-score'),
+    null
+  );
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(dom.window.document.querySelectorAll('#j-new-exam-card .dsh-real-score').length, 2);
   dom.window.close();
 });
 

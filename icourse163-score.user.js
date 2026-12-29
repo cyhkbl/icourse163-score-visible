@@ -2,8 +2,8 @@
 // @name         中国大学MOOC · 显示被锁住的测验分数
 // @name:en      icourse163 · Show Hidden Quiz Scores
 // @namespace    https://github.com/cyhkbl/icourse163-score-visible
-// @version      1.1.0
-// @description  显示中国大学MOOC被认证服务或公布时间挡住的分数：新版测验、旧版提交记录，以及浙大班 SPOC 的隐藏测验成绩
+// @version      1.2.0
+// @description  显示中国大学MOOC被认证服务或公布时间挡住的分数：新版测验、新版考试、旧版提交记录，以及浙大班 SPOC 的隐藏测验成绩
 // @description:en Reveal icourse163 scores hidden behind its certification paywall or pre-release rendering gate
 // @author       cyhkbl
 // @license      MIT
@@ -33,6 +33,12 @@
    页面只在「当前时间 >= scoreReleaseTime 且 scorePubStatus 已确认」时渲染 userScore；
    未到公布时间时，接口其实已经带着成绩。这里直接嗅探页面收到的响应，
    再把成绩挂到 id=chapterId 的 .u-quizHwListItem 上（站内延迟到点后自己会正常显示）。
+
+ 普通 MOOC 的新版「考试」页（/learn/...?tid=...#/learn/examlist）：
+   POST /web/j/courseBean.getNewExamList.rpc
+   -> result[]，每项含 chapterId、name、userScore、bonusScore、totalScore、scoreReleaseTime。
+   scorePubStatus 为 0 时页面只显示「评分阶段」等状态，不渲染 userScore；
+   脚本把成绩挂到 #j-new-exam-card 内 id=chapterId 的考试标题旁。
 */
 
 (function () {
@@ -43,6 +49,7 @@
   };
   var cache = new Map();
   var legacyExamsByTerm = new Map();
+  var newExamsByTerm = new Map();
 
   function loadSummary(testId) {
     if (!cache.has(testId)) {
@@ -153,15 +160,14 @@
   }
 
   function legacyExamTip(view) {
-    var tip = '页面自己的课程接口已经返回了这次测验的成绩，但还没到页面的正式公布渲染条件';
+    var tip = '页面自己的课程接口已经返回了这次考试/测验的成绩，但还没到页面的正式公布渲染条件';
     var release = formatReleaseTime(view.release);
     if (release) tip += '（页面标注公布时间：' + release + '）';
     if (view.bonus) tip += '；含加分 ' + num(view.bonus);
     return tip + '。当前显示的是接口真实返回值，最终以课程团队公布为准。';
   }
 
-  function paintLegacyExamScore(card, view) {
-    var host = card.querySelector('.j-validScore');
+  function paintExamScore(host, view, append) {
     if (!host) return;
     var text = '成绩 ' + num(view.score) + ' / ' + num(view.total);
     var tip = legacyExamTip(view);
@@ -172,8 +178,15 @@
       return;
     }
     // 已到公布时间后站点会自己显示带数字的正式成绩，保留它，避免重复。
-    if (/\d/.test(host.textContent || '')) return;
-    host.replaceChildren(makeScore(view.score, view.total, { text: text, tip: tip }));
+    // 新版考试标题本身可能含数字，追加到标题旁时不套用这个判断。
+    if (!append && /\d/.test(host.textContent || '')) return;
+    var badge = makeScore(view.score, view.total, { text: text, tip: tip, marginLeft: !!append });
+    if (append) host.appendChild(badge);
+    else host.replaceChildren(badge);
+  }
+
+  function paintLegacyExamScore(card, view) {
+    paintExamScore(card.querySelector('.j-validScore'), view, false);
   }
 
   async function fillLegacyExamList() {
@@ -200,7 +213,70 @@
     }
   }
 
-  /* 页面用 XMLHttpRequest 加载 mocTermDto.exams；在 document-start 包住 open。
+  /* ---------------- 普通 MOOC 新版考试页：#j-new-exam-card ---------------- */
+  function rememberNewExams(payload) {
+    if (!payload || typeof payload !== 'object') return false;
+    var list = Array.isArray(payload) ? payload : payload.result;
+    if (!Array.isArray(list)) return false;
+    var grouped = new Map();
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item || typeof item !== 'object') continue;
+      if (item.termId === null || item.termId === undefined) continue;
+      var tid = String(item.termId);
+      if (!grouped.has(tid)) grouped.set(tid, []);
+      grouped.get(tid).push(item);
+    }
+    if (!grouped.size) return false;
+    grouped.forEach(function (exams, tid) { newExamsByTerm.set(tid, exams); });
+    return true;
+  }
+
+  function newExamsFor(termId) {
+    if (termId) return newExamsByTerm.get(String(termId)) || null;
+    var all = [];
+    newExamsByTerm.forEach(function (exams) { all = all.concat(exams); });
+    return all.length ? all : null;
+  }
+
+  function cleanText(el) {
+    return String(el && el.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function findNewExamTitle(card, exam) {
+    var name = cleanText({ textContent: exam && exam.name });
+    if (!name) return null;
+    var nodes = card.querySelectorAll('div,span,h1,h2,h3,h4,h5,p');
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!node.children.length && cleanText(node) === name) return node;
+    }
+    return null;
+  }
+
+  async function fillNewExamList() {
+    var root = document.querySelector('#j-new-exam-card');
+    if (!root) return;
+    var tid = '';
+    try { tid = new URLSearchParams(location.search).get('tid') || ''; } catch (e) {}
+    var exams = newExamsFor(tid);
+    if (!exams || !exams.length) return;
+    for (var i = 0; i < exams.length; i++) {
+      var exam = exams[i];
+      if (!exam || exam.chapterId === null || exam.chapterId === undefined) continue;
+      var chapterId = String(exam.chapterId).replace(/["\\]/g, '');
+      if (!chapterId) continue;
+      var card = root.querySelector('[id="' + chapterId + '"]');
+      if (!card) continue;
+      var view = legacyExamScore(exam, card);
+      if (!view) continue;
+      var title = findNewExamTitle(card, exam);
+      if (!title) continue;
+      paintExamScore(title, view, true);
+    }
+  }
+
+  /* 页面用 XMLHttpRequest 加载考试数据；在 document-start 包住 open。
      不要改 send：站点之后会用捕获到的原生 send 再包一层（Accept-Language），
      若监听只装在 send 包装器里会被绕过。NEJ 还在 open 前装好 onreadystatechange，
      并在自己的 readyState=4 回调里取走响应、随即回收 XHR；后加的监听只能看到
@@ -212,13 +288,14 @@
     var urls = new WeakMap();
     var proto = XMLHttpRequest.prototype;
     var nativeOpen = proto.open;
-    var targetPattern = /\/web\/j\/courseBean\.getLastLearnedMocTermDto\.rpc(?:[?#]|$)/;
+    var legacyPattern = /\/web\/j\/courseBean\.getLastLearnedMocTermDto\.rpc(?:[?#]|$)/;
+    var newExamPattern = /\/web\/j\/courseBean\.getNewExamList\.rpc(?:[?#]|$)/;
     proto.open = function (method, url) {
       var xhr = this;
       var requestUrl = String(url || '');
       try { urls.set(xhr, requestUrl); } catch (e) {}
       var result = nativeOpen.apply(this, arguments);
-      if (!targetPattern.test(requestUrl)) return result;
+      if (!legacyPattern.test(requestUrl) && !newExamPattern.test(requestUrl)) return result;
 
       var done = false;
       var readResult = function () {
@@ -226,10 +303,13 @@
         done = true;
         try {
           var current = urls.get(xhr) || '';
-          if (!targetPattern.test(current)) return;
           if (xhr.status < 200 || xhr.status >= 300) return;
           var data = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText);
-          if (rememberLegacyExams(data)) schedule();
+          if (legacyPattern.test(current)) {
+            if (rememberLegacyExams(data)) schedule();
+          } else if (newExamPattern.test(current)) {
+            if (rememberNewExams(data)) schedule();
+          }
         } catch (e) {}
       };
 
@@ -351,6 +431,7 @@
       await fillNewPage();
       await fillLegacyPage();
       await fillLegacyExamList();
+      await fillNewExamList();
     } catch (e) {
       console.warn('[MOOC 分数] 出错：', e);
     }
